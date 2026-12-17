@@ -1,24 +1,61 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"net/http"
+	"os"
+
+	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
 )
 
+type names struct {
+	First  string
+	Second string
+	Third  string
+}
+
+func loadNames() names {
+	get := func(key, fallback string) string {
+		if v := os.Getenv(key); v != "" {
+			return v
+		}
+		return fallback
+	}
+	return names{
+		First:  get("FAVORITE_1", "Stefan"),
+		Second: get("FAVORITE_2", "Mia"),
+		Third:  get("FAVORITE_3", "Kalle"),
+	}
+}
+
 func main() {
-	fmt.Println("Hej hej nu startar servern")
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "Hej! Du nådde sökvägen: %s\n", r.URL.Path)
+	// .env används lokalt. I Kubernetes sätts riktiga miljövariabler och då finns ingen .env.
+	if err := godotenv.Load(); err != nil {
+		log.Println("Ingen .env-fil hittades, använder miljövariabler")
+	}
+
+	n := loadNames()
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8090"
+	}
+
+	router := gin.Default()
+	router.LoadHTMLGlob("templates/*")
+
+	router.GET("/", func(c *gin.Context) {
+		c.HTML(http.StatusOK, "index.html", gin.H{
+			"Names": n,
+		})
 	})
 
-	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprintln(w, "OK")
+	router.GET("/health", func(c *gin.Context) {
+		c.String(http.StatusOK, "OK")
 	})
 
-	log.Println("Servern lyssnar på :8090")
-	if err := http.ListenAndServe(":8090", nil); err != nil {
+	log.Printf("Servern lyssnar på :%s", port)
+	if err := router.Run(":" + port); err != nil {
 		log.Fatal(err)
 	}
 }
